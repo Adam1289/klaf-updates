@@ -93,9 +93,9 @@ echo "  $(id klafci)"
 
 say "5/7 klaf-agent"
 install -d -m 0755 /usr/local/lib/klaf-agent
-# --- agent.py (sha256 2d2f771073c9c24e3dce877af56f708bae7b44b87745151e71673366173f8332)
+# --- agent.py (sha256 82fd76b0b1c0e9873d82600cdcd21d971ee93a4d638c3842ce6e50f3a8d29ae8)
 install -m 0755 -o root -g root /dev/null /usr/local/lib/klaf-agent/agent.py
-cat > /usr/local/lib/klaf-agent/agent.py <<'KLAF_2D2F771073C9'
+cat > /usr/local/lib/klaf-agent/agent.py <<'KLAF_82FD76B0B1C0'
 #!/usr/bin/env python3
 """
 klaf-agent: the only thing on klaf-core-01 that acts as root on behalf of GitHub.
@@ -121,25 +121,28 @@ import hashlib, json, os, re, shutil, subprocess, sys, tarfile, time
 BASE = '/var/lib/klaf-agent'
 INBOX, OUTBOX, WORK = f'{BASE}/inbox', f'{BASE}/outbox', f'{BASE}/work'
 ACTIONS_SH = '/usr/local/lib/klaf-agent/actions.sh'
-SECRET_FILES = ['/etc/klaf/cloud.env', '/etc/klaf/owner.env', '/opt/klaf/supabase/.env', '/opt/klaf/supabase/functions.env']
+SECRET_FILES = ['/etc/klaf/cloud.env', '/etc/klaf/owner.env', '/etc/klaf/mail.env', '/opt/klaf/supabase/.env', '/opt/klaf/supabase/functions.env']
 VERSION = '1'
 
-# name → (changes the server?, needs the word RESET in "confirm")
+# name → (changes the server?, the word that must be typed in "confirm", or None)
 ACTIONS = {
-    'status':          (False, False),  # what the server is and what runs on it
-    'stack-check':     (False, False),  # merged compose config + policy + what is open to the internet
-    'stack-install':   (True,  False),  # self-hosted Supabase in /opt/klaf/supabase (not started)
-    'stack-up':        (True,  False),  # start / update the containers
-    'stack-stop':      (True,  False),  # stop the containers (data stays)
-    'stack-logs':      (False, False),  # last lines of one service (arg = service)
-    'cloud-token':     (True,  False),  # one-time token for ops-export in Supabase Cloud (prints only its hash)
-    'cloud-fetch':     (True,  False),  # take the connection string and secrets from ops-export (root-only file)
-    'backup-cloud':    (True,  False),  # dump Supabase Cloud: roles, schema, data, vault, files + manifest
-    'restore-test':    (True,  True),   # empty the TEST database and restore the newest backup into it
-    'files-restore':   (True,  False),  # upload the backed-up files into the new Storage
-    'verify':          (False, False),  # compare Supabase Cloud, the backup and the new server
-    'smoke':           (True,  False),  # end-to-end checks with temporary users on the new server
-    'backup-new-test': (True,  False),  # back up the new database and restore it into a throw-away copy
+    'status':          (False, None),     # what the server is and what runs on it
+    'stack-check':     (False, None),     # merged compose config + policy + what is open to the internet
+    'stack-install':   (True,  None),     # self-hosted Supabase in /opt/klaf/supabase (not started)
+    'stack-up':        (True,  None),     # start / update the containers
+    'stack-stop':      (True,  None),     # stop the containers (data stays)
+    'stack-logs':      (False, None),     # last lines of one service (arg = service)
+    'cloud-token':     (True,  None),     # one-time token for ops-export in Supabase Cloud (prints only its hash)
+    'cloud-fetch':     (True,  None),     # take the connection string and secrets from ops-export (root-only file)
+    'backup-cloud':    (True,  None),     # dump Supabase Cloud: roles, schema, data, vault, files + manifest
+    'restore-test':    (True,  'RESET'),  # empty the TEST database and restore the newest backup into it
+    'files-restore':   (True,  None),     # upload the backed-up files into the new Storage
+    'verify':          (False, None),     # compare Supabase Cloud, the backup and the new server
+    'smoke':           (True,  None),     # end-to-end checks with temporary users on the new server
+    'backup-new-test': (True,  None),     # back up the new database and restore it into a throw-away copy
+    'mail-test':       (True,  None),     # letters through the Klaf Mail API to Resend's test addresses + refusals
+    'go-live':         (True,  'LIVE'),   # the move: jobs on as in the cloud, journal for undoing, Klaf lives here
+    'go-back':         (True,  'BACK'),   # undoing the move: jobs off here, Klaf lives in the cloud again
 }
 ARG_RE = re.compile(r'^[a-z0-9_.-]{0,40}$')
 CONFIRM_RE = re.compile(r'^[A-Z0-9-]{0,20}$')
@@ -320,9 +323,9 @@ def handle(req_path):
             raise ValueError('запрос неполный')
         if not ARG_RE.match(arg) or not CONFIRM_RE.match(confirm):
             raise ValueError('неверный аргумент')
-        changes, needs_reset = ACTIONS[action]
-        if needs_reset and confirm != 'RESET':
-            raise ValueError(f'{action} стирает тестовую базу: запусти с confirm = RESET')
+        changes, word = ACTIONS[action]
+        if word and confirm != word:
+            raise ValueError(f'{action}: запусти с confirm = {word}')
         if bundle is None:
             raise ValueError(f'нет пакета: {err}')
         h = hashlib.sha256(open(bundle, 'rb').read()).hexdigest()
@@ -400,10 +403,10 @@ if __name__ == '__main__':
             sys.stdout.write(r(line))
     else:
         sys.exit(__doc__)
-KLAF_2D2F771073C9
-# --- actions.sh (sha256 922392916d65de0181f1f09703b743badcc7140ab5692455684d796ddd9e57da)
+KLAF_82FD76B0B1C0
+# --- actions.sh (sha256 eb5398be6018b16fa44b87140b5d6d6256d2df82999ff4cee50176f125f40dc1)
 install -m 0755 -o root -g root /dev/null /usr/local/lib/klaf-agent/actions.sh
-cat > /usr/local/lib/klaf-agent/actions.sh <<'KLAF_922392916D65'
+cat > /usr/local/lib/klaf-agent/actions.sh <<'KLAF_EB5398BE6018'
 #!/bin/bash
 # klaf-agent actions (root). Installed by boot.sh into /usr/local/lib/klaf-agent; never taken from the repository.
 # From the repository only data is used ($KLAF_BUNDLE = its server/ folder): settings.env (fixed keys, checked
@@ -516,6 +519,11 @@ wait_healthy() { # wait up to $1 seconds for every started service to be healthy
   done
 }
 
+open_mounts() { # files the containers read must be readable by their own users (postgres, supavisor…), umask 077 makes them 0600
+  find "$DIR/volumes" \( -path "$DIR/volumes/db/data" -o -path "$DIR/volumes/storage" \) -prune -o \
+    \( -type d -exec chmod 0755 {} + \) -o \( -type f -exec chmod go+r {} + \)
+  chmod 600 "$DIR/.env" "$DIR/functions.env" 2>/dev/null || true
+}
 copy_klaf_files() { # overlay, Caddyfile, functions from the bundle (data only)
   install -m 0644 "$B/stack/override.yml" "$DIR/docker-compose.klaf.yml"
   install -d -m 0755 "$DIR/volumes/proxy/caddy-klaf"
@@ -527,6 +535,7 @@ copy_klaf_files() { # overlay, Caddyfile, functions from the bundle (data only)
     rm -rf "$DIR/volumes/functions/$n"; cp -r "$f" "$DIR/volumes/functions/$n"
   done
   echo "  функции Klaf: $(cd "$B/functions" && ls -d */ | tr -d / | grep -v '^_' | tr '\n' ' ')"
+  open_mounts
   # per-function sign-in check, like verify_jwt in Supabase Cloud
   local main="$DIR/volumes/functions/main/index.ts"
   if ! grep -q KLAF_JWT_FUNCTIONS "$main"; then
@@ -542,6 +551,35 @@ s = s.replace("if (req.method !== 'OPTIONS' && VERIFY_JWT)", "if (req.method !==
 open(p, 'w').write(s)
 PY
   fi
+}
+
+mail_secrets() { # generated once on this server, kept across restores (the hashes in the mail log depend on the pepper)
+  local f="$ETC/mail.env"
+  install -d -m 0700 "$ETC"
+  if [ ! -s "$f" ]; then
+    umask 077
+    { printf 'KLAF_MAIL_HOOK_SECRET=v1,whsec_%s\n' "$(openssl rand -base64 32 | tr -d '\n')"
+      printf 'KLAF_MAIL_TOKEN=%s\n' "$(openssl rand -hex 32)"
+      printf 'KLAF_MAIL_PEPPER=%s\n' "$(openssl rand -hex 32)"; } > "$f.new"
+    chmod 600 "$f.new"; mv "$f.new" "$f"
+  fi
+}
+mail_key() { grep -E '^RESEND_API_KEY=' "$ETC/owner.env" 2>/dev/null | cut -d= -f2- || true; }
+
+write_functions_env() { # secrets of the edge functions: the cloud's own + the owner's keys + the Mail API (root-only, 600)
+  mail_secrets
+  umask 077
+  { [ -s "$ETC/cloud.env" ] && grep -E '^FN_' "$ETC/cloud.env" | sed 's/^FN_//'
+    grep -E '^(HACKERAI_KEY|RESEND_API_KEY|AIBOT_GOOGLE_KEY)=' "$ETC/owner.env" 2>/dev/null  # AIBOT_GOOGLE_KEY: /ai of @aitestbot
+    cat "$ETC/mail.env"
+    echo "MAIL_PROVIDER=resend"
+    echo "MAIL_DOMAIN=klaf.site"
+    echo "MAIL_OTP_MINUTES=60"
+    echo "KLAF_PUBLIC_API=https://$S_PROXY_DOMAIN"
+    echo "KLAF_SITE=$S_SITE_URL"
+  } | grep -v '^$' > "$DIR/functions.env.new" || true
+  chmod 600 "$DIR/functions.env.new"; mv "$DIR/functions.env.new" "$DIR/functions.env"
+  echo "  секреты функций: $(cut -d= -f1 "$DIR/functions.env" | tr '\n' ' ')"
 }
 
 apply_settings() {
@@ -565,7 +603,9 @@ apply_settings() {
   local own="$ETC/owner.env" sp="" gs="" sh="" su=""
   [ -f "$own" ] && { sp="$(grep -E '^SMTP_PASS=' "$own" | cut -d= -f2- || true)"; gs="$(grep -E '^GOOGLE_SECRET=' "$own" | cut -d= -f2- || true)"
                      sh="$(grep -E '^SMTP_HOST=' "$own" | cut -d= -f2- || true)"; su="$(grep -E '^SMTP_USER=' "$own" | cut -d= -f2- || true)"; }
-  if [ -n "$sp" ] && [ -n "${S_SMTP_HOST:-$sh}" ]; then
+  if [ -n "$(mail_key)" ]; then
+    :  # letters go through the Klaf Mail API (below), SMTP is not needed
+  elif [ -n "$sp" ] && [ -n "${S_SMTP_HOST:-$sh}" ]; then
     set_env SMTP_HOST "${S_SMTP_HOST:-$sh}"; set_env SMTP_USER "${S_SMTP_USER:-$su}"; set_env SMTP_PASS "$sp"
     echo "  письма: SMTP ${S_SMTP_HOST:-$sh}:${S_SMTP_PORT:-587}"
   else
@@ -577,6 +617,17 @@ apply_settings() {
     set_env GOOGLE_ENABLED false; echo "  Google: выключен (нужны GOOGLE_CLIENT_ID в settings.env и klaf-secret set GOOGLE_SECRET)"
   fi
   sp=""; gs=""
+  # Klaf ID letters (confirmation, sign-in, password reset, security notices) go through the Klaf Mail API
+  mail_secrets
+  if [ -n "$(mail_key)" ]; then
+    set_env KLAF_MAIL_HOOK_ENABLED true
+    set_env KLAF_MAIL_HOOK_URI "https://$S_PROXY_DOMAIN/functions/v1/klaf-mail/hook"
+    set_env KLAF_MAIL_HOOK_SECRET "$(grep -E '^KLAF_MAIL_HOOK_SECRET=' "$ETC/mail.env" | cut -d= -f2-)"
+    echo "  письма: Klaf Mail API (Resend), отправители auth@ / security@ klaf.site"
+  else
+    set_env KLAF_MAIL_HOOK_ENABLED false
+    echo "  письма: ключа Resend нет (klaf-secret set RESEND_API_KEY) — письма Klaf ID не отправятся"
+  fi
   chmod 600 "$DIR/.env"
 }
 
@@ -591,11 +642,11 @@ cloudq() { PGURL="$CLOUD_DB" docker run --rm -i --network host -e PGURL "$(pg_im
              sh -c 'exec psql "$PGURL" -v ON_ERROR_STOP=1 -X -qtA "$@"' psql "$@"; }
 need_cli() {
   command -v supabase >/dev/null 2>&1 && return 0
-  local t v; t="$(mktemp -d)"
-  v="$(curl -fsSL https://api.github.com/repos/supabase/cli/releases/latest | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"].lstrip("v"))')"
-  curl -fsSL -o "$t/cli.tgz" "https://github.com/supabase/cli/releases/download/v$v/supabase_linux_amd64.tar.gz"
-  curl -fsSL -o "$t/sums" "https://github.com/supabase/cli/releases/download/v$v/supabase_${v}_checksums.txt"
-  (cd "$t" && grep ' supabase_linux_amd64.tar.gz$' sums | sed 's/supabase_linux_amd64.tar.gz/cli.tgz/' | sha256sum -c --quiet) || die "контрольная сумма Supabase CLI не совпала"
+  # v3 убрал --db-url у db dump, поэтому версия закреплена на последней v2; сумма — из checksums.txt выпуска
+  local t v=2.122.1 f; t="$(mktemp -d)"; f="supabase_${v}_linux_amd64.tar.gz"
+  curl -fsSL -o "$t/cli.tgz" "https://github.com/supabase/cli/releases/download/v$v/$f"
+  curl -fsSL -o "$t/sums" "https://github.com/supabase/cli/releases/download/v$v/checksums.txt"
+  (cd "$t" && grep " $f\$" sums | sed "s/$f\$/cli.tgz/" | grep -q . && grep " $f\$" sums | sed "s/$f\$/cli.tgz/" | sha256sum -c --quiet) || die "контрольная сумма Supabase CLI не совпала"
   tar xzf "$t/cli.tgz" -C "$t" supabase && install -m 0755 "$t/supabase" /usr/local/bin/supabase && rm -rf "$t"
   echo "  Supabase CLI $v (контрольная сумма совпала)"
 }
@@ -640,9 +691,9 @@ act_stack_install() {
   local src="/opt/klaf/src/${S_SUPABASE_REF//\//_}"
   if [ ! -d "$src/docker" ]; then
     rm -rf "$src.tmp"; install -d -m 0755 /opt/klaf/src
-    git clone -q --depth 1 --branch "$S_SUPABASE_REF" --filter=blob:none --sparse https://github.com/supabase/supabase.git "$src.tmp"
+    umask 022; git clone -q --depth 1 --branch "$S_SUPABASE_REF" --filter=blob:none --sparse https://github.com/supabase/supabase.git "$src.tmp"
     git -C "$src.tmp" sparse-checkout set docker
-    mv "$src.tmp" "$src"
+    mv "$src.tmp" "$src"; umask 077
   fi
   say "Supabase $S_SUPABASE_REF (коммит $(git -C "$src" rev-parse --short=12 HEAD))"
   if ! installed; then
@@ -668,7 +719,7 @@ act_stack_install() {
 
 act_stack_up() {
   load_settings; need_stack
-  copy_klaf_files >/dev/null; apply_settings
+  copy_klaf_files >/dev/null; apply_settings; write_functions_env
   lint_stack
   say "Образы"; compose pull -q 2>&1 | tail -n 3
   local ip dns svc=""
@@ -775,14 +826,18 @@ act_backup_cloud() {
     supabase db dump --db-url "$CLOUD_DB" -f data.sql --use-copy --data-only -x vault.secrets -x storage.buckets_vectors -x storage.vector_indexes >/dev/null 2>>"$d/dump.err" || { tail -n 5 "$d/dump.err"; exit 1; } )
   ok "дамп: roles $(du -h "$d/roles.sql" | cut -f1), schema $(du -h "$d/schema.sql" | cut -f1), data $(du -h "$d/data.sql" | cut -f1)"
   say "То, что дамп Supabase не берёт"
-  cloudq -F $'\t' -c "select name, encode(convert_to(decrypted_secret,'UTF8'),'base64'), coalesce(description,'') from vault.decrypted_secrets order by name" > "$d/vault.tsv"
+  cloudq -F $'\t' -c "select name, translate(encode(convert_to(decrypted_secret,'UTF8'),'base64'), E'\\n', ''), translate(coalesce(description,''), E'\\t\\n\\r', '   ') from vault.decrypted_secrets order by name" > "$d/vault.tsv"
   echo "  секреты vault: $(wc -l < "$d/vault.tsv") (значения только в файле root)"
   cloudq -c "select format('drop policy if exists %I on %I.%I; create policy %I on %I.%I as %s for %s to %s%s%s;', policyname, schemaname, tablename, policyname, schemaname, tablename, permissive, cmd, (select string_agg(case when r = 'public' then 'public' else quote_ident(r) end, ',') from unnest(roles) r), coalesce(' using (' || qual || ')', ''), coalesce(' with check (' || with_check || ')', '')) from pg_policies where schemaname in ('storage', 'realtime') order by schemaname, tablename, policyname" > "$d/policies.sql"
   echo "  правила доступа storage/realtime: $(grep -c . "$d/policies.sql")"
   cloudq -c "select pg_get_triggerdef(t.oid) || ';' from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace where not t.tgisinternal and n.nspname = 'auth' and c.relname = 'users'" > "$d/auth-triggers.sql"
   echo "  триггеры auth.users: $(grep -c . "$d/auth-triggers.sql")"
-  cloudq -F $'\t' -c "select jobname, schedule, encode(convert_to(command,'UTF8'),'base64') from cron.job order by jobname" > "$d/cron.tsv"
+  cloudq -F $'\t' -c "select jobname, schedule, translate(encode(convert_to(command,'UTF8'),'base64'), E'\\n', ''), active from cron.job order by jobname" > "$d/cron.tsv"
   echo "  задачи cron: $(wc -l < "$d/cron.tsv")"
+  cloudq -c "select format('insert into supabase_migrations.schema_migrations(version, statements, name, created_by, idempotency_key, rollback) values (%L, %L, %L, %L, %L, %L) on conflict (version) do nothing;', version, statements, name, created_by, idempotency_key, rollback) from supabase_migrations.schema_migrations order by version" > "$d/migrations.sql"
+  echo "  история миграций: $(grep -c '^insert into supabase_migrations' "$d/migrations.sql")"
+  cloudq -f - < "$LIB/acl.sql" > "$d/acl.sql"
+  echo "  права доступа anon/authenticated/service_role: $(grep -c . "$d/acl.sql") команд"
   say "Файлы Storage"
   cloudq -c "select coalesce(json_agg(json_build_object('bucket', bucket_id, 'name', name, 'size', (metadata->>'size')::bigint, 'type', metadata->>'mimetype', 'cache', metadata->>'cacheControl') order by bucket_id, name), '[]') from storage.objects" > "$d/objects.json"
   SRC_API="$OLD_API" SRC_KEY="$CLOUD_SERVICE_KEY" python3 "$LIB/storage.py" backup "$d/objects.json" "$d" || no "не все файлы скачались"
@@ -867,11 +922,23 @@ act_restore_test() {
   ok "секреты vault: $n"
   dbq -f - < "$d/policies.sql" >/dev/null && ok "правила доступа storage/realtime: $(grep -c . "$d/policies.sql")"
   dbq -c "$(sed 's/^CREATE TRIGGER/CREATE OR REPLACE TRIGGER/' "$d/auth-triggers.sql")" >/dev/null && ok "триггеры auth.users: $(grep -c . "$d/auth-triggers.sql")"
-  local job sched cmd
-  while IFS=$'\t' read -r job sched cmd; do
+  if [ -s "$d/migrations.sql" ]; then
+    dbq >/dev/null <<'SQL'
+create schema if not exists supabase_migrations;
+create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text,
+  created_by text, idempotency_key text, rollback text[]);
+SQL
+    dbq -f - < "$d/migrations.sql" >/dev/null && ok "история миграций: $(grep -c '^insert into supabase_migrations' "$d/migrations.sql")"
+  fi
+  local job sched cmd act
+  : > "$KLAF_WORK/cron-active"
+  while IFS=$'\t' read -r job sched cmd act; do
     [ -n "$job" ] || continue
     printf "select cron.schedule('%s', '%s', convert_from(decode('%s','base64'),'UTF8'));\n" "${job//\'/}" "${sched//\'/}" "$cmd" | dbq >/dev/null
+    [ "${act:-t}" = f ] || echo "${job//\'/}" >> "$KLAF_WORK/cron-active"
   done < "$d/cron.tsv"
+  # which jobs ran in the cloud: go-live turns exactly these on here
+  install -m 0600 "$KLAF_WORK/cron-active" "$BK/cron-active"
   dbq >/dev/null <<SQL
 update cron.job set command = replace(command, '$OLD_API', 'http://api-gw:8000') where command like '%$OLD_API%';
 do \$\$ declare r record; begin
@@ -884,10 +951,14 @@ update cron.job set active = false;
 do \$\$ begin if to_regclass('public.klaf_where') is not null then update public.klaf_where set server = 'hetzner', changed = now(); end if; end \$\$;
 SQL
   ok "задачи cron: $(dbq -c 'select count(*) from cron.job') (на тестовой копии выключены), адреса функций → этот сервер"
+  # the restore ran under this database's default privileges (anon/authenticated get everything): set the cloud's own
+  if [ -s "$d/acl.sql" ]; then
+    dbq -1 -f - < "$d/acl.sql" >/dev/null && ok "права доступа как в облаке: $(grep -c . "$d/acl.sql") команд"
+  else
+    no "в копии нет acl.sql: права anon/authenticated не выровнены с облаком (сделай новую копию)"
+  fi
   say "Секреты функций"
-  { grep -E '^FN_' "$ETC/cloud.env" | sed 's/^FN_//'; grep -E '^HACKERAI_KEY=' "$ETC/owner.env" 2>/dev/null || true; } > "$DIR/functions.env.new"
-  chmod 600 "$DIR/functions.env.new"; mv "$DIR/functions.env.new" "$DIR/functions.env"
-  echo "  $(cut -d= -f1 "$DIR/functions.env" | tr '\n' ' ')"
+  write_functions_env
   say "Запуск"
   # shellcheck disable=SC2046  # service names, one word each
   compose up -d $(compose config --services | grep -vx caddy) >/dev/null 2>&1
@@ -919,7 +990,7 @@ act_verify() {
   dbq -F $'\t' -f - < "$LIB/census.sql" > "$KLAF_WORK/new.tsv"
   local live="$KLAF_WORK/live.tsv"; : > "$live"
   if [ -s "$ETC/cloud.env" ]; then cloud_env; cloudq -F $'\t' -f - < "$LIB/census.sql" > "$live" 2>/dev/null || : > "$live"; fi
-  python3 - "$d/census.after.tsv" "$KLAF_WORK/new.tsv" "$live" <<'PY' || FAILS=$((FAILS + 1))
+  python3 - "$d/census.after.tsv" "$KLAF_WORK/new.tsv" "$live" "$d/census.before.tsv" <<'PY' || FAILS=$((FAILS + 1))
 import sys
 def load(p):
     out = {}
@@ -931,23 +1002,31 @@ def load(p):
     except OSError:
         pass
     return out
-bk, new, live = (load(p) for p in sys.argv[1:4])
+bk, new, live, before = (load(p) for p in sys.argv[1:5])
 info = {'size', 'cron-active'}
+# a table that changed while the copy was being made (presence, counters) cannot match row for row: shown, not counted
+moving = {k for k in bk if k[0] == 'rows' and before and before.get(k) != bk.get(k)}
+# a table the new Supabase version adds and the cloud does not have yet: shown, not counted
+added = {k for k in new if k[0] == 'rows' and k not in bk and new.get(k, '').startswith('0 ')}
 bad = 0
 groups = {}
 for k in sorted(set(bk) | set(new)):
     groups.setdefault(k[0], []).append(k)
 for g, keys in groups.items():
     good = [k for k in keys if bk.get(k) == new.get(k)]
-    wrong = [k for k in keys if bk.get(k) != new.get(k)]
+    soft = [k for k in keys if bk.get(k) != new.get(k) and (k in moving or k in added or (g == 'extensions' and bk.get(k) and new.get(k)))]
+    wrong = [k for k in keys if bk.get(k) != new.get(k) and k not in soft]
     if g in info:
         for k in keys:
             print(f'  · {g} {k[1]}: копия {bk.get(k, "—")}, новый {new.get(k, "—")}')
         continue
     mark = '✓' if not wrong else '✗'
-    print(f'  {mark} {g}: совпало {len(good)} из {len(keys)}')
+    print(f'  {mark} {g}: совпало {len(good)} из {len(keys)}' + (f', объяснимых отличий {len(soft)}' if soft else ''))
     for k in wrong[:15]:
         print(f'      ≠ {k[1]}: копия {bk.get(k, "—")} · новый {new.get(k, "—")}')
+    for k in soft:
+        why = 'менялась во время копии' if k in moving else ('новая пустая таблица новой версии' if k in added else 'есть, другая версия расширения')
+        print(f'      · {k[1]}: {why} (копия {bk.get(k, "—")} · новый {new.get(k, "—")})')
     bad += len(wrong)
 u = lambda m, n: m.get(('users', n), '—')
 print()
@@ -986,17 +1065,84 @@ act_backup_new_test() {
   say "Восстановление в одноразовую копию (отдельный контейнер, без сети)"
   docker volume create "$v" >/dev/null
   docker run -d --name "$v" --network none -v "$v:/var/lib/postgresql/data" -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" "$img" >/dev/null
-  local _; for _ in $(seq 60); do docker exec "$v" pg_isready -U postgres -q 2>/dev/null && break; sleep 2; done
+  # the image starts a temporary server while it initialises: wait for the real one, not the first pg_isready
+  local _; for _ in $(seq 90); do docker logs "$v" 2>&1 | grep -q 'init process complete' && docker exec "$v" pg_isready -U postgres -q 2>/dev/null && break; sleep 2; done
+  # roles that the stack's own init scripts add (the bare image does not): only grants refer to them
+  docker exec -i "$v" psql -U supabase_admin -d postgres -X -q >/dev/null 2>&1 <<'SQL'
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname = 'supabase_functions_admin') then create role supabase_functions_admin; end if;
+  if not exists (select 1 from pg_roles where rolname = 'supabase_realtime_admin') then create role supabase_realtime_admin; end if;
+end $$;
+SQL
   docker exec -i "$v" pg_restore -U supabase_admin -d postgres --no-owner --clean --if-exists < "$t/db.dump" > "$t/restore.log" 2>&1 || true
   local a b
   a="$(dbq -c "select (select count(*) from auth.users), (select count(*) from storage.objects), (select count(*) from pg_tables where schemaname = 'public')" )"
   b="$(docker exec "$v" psql -U supabase_admin -d postgres -X -qtA -c "select (select count(*) from auth.users), (select count(*) from storage.objects), (select count(*) from pg_tables where schemaname = 'public')" 2>/dev/null || echo '?')"
   echo "  новая база: аккаунты|файлы|таблицы = $a"
   echo "  из копии:   аккаунты|файлы|таблицы = $b"
-  [ "$a" = "$b" ] && ok "копия восстанавливается" || { no "копия восстановилась не полностью ($(grep -c ERROR "$t/restore.log" || true) ошибок)"; rc=1; }
+  if [ "$a" = "$b" ]; then ok "копия восстанавливается (замечаний pg_restore: $(grep -c ERROR "$t/restore.log" || true))"
+  else no "копия восстановилась не полностью ($(grep -c ERROR "$t/restore.log" || true) ошибок)"; grep -m 5 'ERROR' "$t/restore.log" | cut -c1-160 | sed 's/^/    /'; rc=1; fi
   docker rm -f "$v" >/dev/null; docker volume rm "$v" >/dev/null; rm -rf "$t"
   ok "одноразовая копия удалена"
   return $rc
+}
+
+act_mail_test() {
+  need_stack; new_keys
+  [ -n "$(mail_key)" ] || die "ключа Resend на сервере нет: klaf-secret set RESEND_API_KEY, затем stack-up"
+  API="$LOCAL_API" python3 "$LIB/mailtest.py"
+}
+
+klaf_where() { dbq -c "do \$\$ begin if to_regclass('public.klaf_where') is not null then update public.klaf_where set server = '$1', changed = now(); end if; end \$\$;" >/dev/null; }
+
+act_go_live() {
+  need_stack
+  say "Задачи по расписанию (как работали в облаке)"
+  [ -s "$BK/cron-active" ] || die "нет списка задач из облака: сначала restore-test"
+  local j
+  while read -r j; do [ -n "$j" ] && printf "update cron.job set active = true where jobname = '%s';\n" "${j//\'/}"; done < "$BK/cron-active" | dbq >/dev/null
+  ok "включены: $(dbq -c "select coalesce(string_agg(jobname, ', ' order by jobname), '—') from cron.job where active")"
+  say "Журнал изменений (для возможного отката в облако)"
+  dbq >/dev/null <<'SQL'
+create schema if not exists klaf_ops;
+create table if not exists klaf_ops.journal (
+  id bigint generated always as identity primary key, at timestamptz not null default now(),
+  tbl text not null, op text not null, pk jsonb, row jsonb);
+create or replace function klaf_ops.journal_row() returns trigger language plpgsql security definer set search_path = '' as $$
+declare k text[]; o jsonb;
+begin
+  select array_agg(a.attname::text order by a.attnum) into k from pg_catalog.pg_index i
+    join pg_catalog.pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+    where i.indrelid = TG_RELID and i.indisprimary;
+  o := case when TG_OP = 'DELETE' then to_jsonb(OLD) else to_jsonb(NEW) end;
+  insert into klaf_ops.journal (tbl, op, pk, row) values (TG_TABLE_SCHEMA || '.' || TG_TABLE_NAME, TG_OP,
+    (select jsonb_object_agg(x, o -> x) from unnest(k) x), case when TG_OP = 'DELETE' then null else o end);
+  return null;
+end $$;
+do $$ declare t record; begin
+  for t in select n.nspname s, c.relname r from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+    where c.relkind = 'r' and ((n.nspname = 'public' and c.relname not in ('km_presence'))
+       or (n.nspname = 'auth' and c.relname in ('users', 'identities', 'mfa_factors'))
+       or (n.nspname = 'storage' and c.relname = 'objects'))
+  loop
+    execute format('create or replace trigger klaf_journal after insert or update or delete on %I.%I for each row execute function klaf_ops.journal_row()', t.s, t.r);
+  end loop; end $$;
+SQL
+  ok "журнал на $(dbq -c "select count(*) from pg_trigger where tgname = 'klaf_journal'") таблицах"
+  say "Klaf живёт здесь"
+  klaf_where hetzner
+  ok "klaf_where = $(dbq -c "select server from public.klaf_where")"
+  [ "$FAILS" = 0 ]
+}
+
+act_go_back() {
+  need_stack
+  say "Откат: задачи выключены, Klaf снова в облаке"
+  dbq -c "update cron.job set active = false" >/dev/null
+  klaf_where cloud
+  ok "задачи cron выключены, klaf_where = $(dbq -c "select server from public.klaf_where")"
+  ok "изменений в журнале после переключения: $(dbq -c "select count(*) from klaf_ops.journal" 2>/dev/null || echo 0)"
+  echo "Данные из журнала переносятся в облако отдельно (после проверки), облако снимается с паузы из Supabase."
 }
 
 case "$ACTION" in
@@ -1014,9 +1160,12 @@ case "$ACTION" in
   verify) act_verify ;;
   smoke) act_smoke ;;
   backup-new-test) act_backup_new_test ;;
+  mail-test) act_mail_test ;;
+  go-live) act_go_live ;;
+  go-back) act_go_back ;;
   *) die "нет действия $ACTION" ;;
 esac
-KLAF_922392916D65
+KLAF_EB5398BE6018
 # --- storage.py (sha256 b293ac1c4053606eaeee98bb743f13a77bc92e2239147d5e3d1b8691b1c8a34e)
 install -m 0755 -o root -g root /dev/null /usr/local/lib/klaf-agent/storage.py
 cat > /usr/local/lib/klaf-agent/storage.py <<'KLAF_B293AC1C4053'
@@ -1136,23 +1285,25 @@ if __name__ == '__main__':
         sys.exit(check(sys.argv[2]))
     sys.exit(__doc__)
 KLAF_B293AC1C4053
-# --- smoke.py (sha256 04fd8270cf45cb09489e41acb85b60a3b2b5525ffedbc650a872d07d88b114c0)
+# --- smoke.py (sha256 1593ffa5eb4c7dc4b24143b62ebd8e8e7cc169618dc6c93112d5f65f0f0725bf)
 install -m 0755 -o root -g root /dev/null /usr/local/lib/klaf-agent/smoke.py
-cat > /usr/local/lib/klaf-agent/smoke.py <<'KLAF_04FD8270CF45'
+cat > /usr/local/lib/klaf-agent/smoke.py <<'KLAF_1593FFA5EB4C'
 #!/usr/bin/env python3
 """
 Klaf: end-to-end checks of the NEW server with two temporary users (created and removed here, never on
 Supabase Cloud). Prints only results. Environment: API (http://127.0.0.1:8000), PUB (publishable key),
 SERVICE (service role key of the new server).
 """
-import asyncio, json, os, secrets, sys, urllib.error, urllib.request, uuid
+import asyncio, json, os, re, secrets, sys, urllib.error, urllib.request, uuid
 
 API, PUB, SERVICE = os.environ['API'].rstrip('/'), os.environ['PUB'], os.environ['SERVICE']
 fails = 0
 
 
 def call(method, path, body=None, token=None, key=None, headers=None, raw=False):
-    h = {'apikey': key or PUB, 'content-type': 'application/json'}
+    h = {'apikey': key or PUB}
+    if body is not None:  # Storage refuses an empty body that says it is JSON
+        h['content-type'] = 'application/json'
     if token:
         h['Authorization'] = f'Bearer {token}'
     h.update(headers or {})
@@ -1226,7 +1377,20 @@ def main():
         check(code in (400, 403, 404), 'приватный файл не открывается по публичной ссылке', str(code))
         code, _ = call('GET', f'/storage/v1/object/authenticated/km-files/{name}', token=tb, raw=True)
         check(code in (400, 403, 404), 'чужой пользователь не читает чужой файл', str(code))
-        call('DELETE', f'/storage/v1/object/km-files/{name}', token=SERVICE, key=SERVICE)
+        code, _ = call('DELETE', f'/storage/v1/object/km-files/{name}', token=SERVICE, key=SERVICE, raw=True)
+        check(code in (200, 204), 'пробный файл удалён', str(code))
+        # files left by earlier runs (their delete was refused before the header fix): only _smoke/<8 hex>.txt
+        def leftovers():
+            c, lst = call('POST', '/storage/v1/object/list/km-files', {'prefix': '_smoke/', 'limit': 1000, 'offset': 0},
+                          token=SERVICE, key=SERVICE)
+            names = [o.get('name', '') for o in (lst if isinstance(lst, list) else []) if isinstance(o, dict) and o.get('id')]
+            return c, [f'_smoke/{n}' for n in names if re.fullmatch(r'[0-9a-f]{8}\.txt', n)]
+        code, left = leftovers()
+        if code == 200 and left:
+            code, _ = call('DELETE', '/storage/v1/object/km-files', {'prefixes': left}, token=SERVICE, key=SERVICE)
+            check(code == 200, f'пробные файлы прошлых запусков убраны ({len(left)})', str(code))
+        code, left = leftovers()
+        check(code == 200 and not left, 'пробных файлов в km-files не осталось', f'{code}, {len(left)}')
         code, _ = call('GET', '/storage/v1/object/public/km-pics/_nothing_here.png', raw=True)
         check(code in (400, 404), 'публичный бакет km-pics отвечает', str(code))
 
@@ -1287,10 +1451,144 @@ if __name__ == '__main__':
     main()
     print(f'Итог: {"всё прошло" if not fails else f"не прошло проверок: {fails}"}')
     sys.exit(1 if fails else 0)
-KLAF_04FD8270CF45
-# --- census.sql (sha256 98dd962230f1612824b696b1bc61312c7acc5cd08e8f543adf1ba2a0238eb369)
+KLAF_1593FFA5EB4C
+# --- mailtest.py (sha256 e940edff03a92704e0d5509d5879dee9097f5d25d6850f09f1c7c9cbdcdd5bbd)
+install -m 0755 -o root -g root /dev/null /usr/local/lib/klaf-agent/mailtest.py
+cat > /usr/local/lib/klaf-agent/mailtest.py <<'KLAF_E940EDFF03A9'
+#!/usr/bin/env python3
+"""
+Klaf: checks of the Klaf Mail API on this server (run by the agent, `mail-test`). Letters go only to Resend's test
+addresses (delivered@resend.dev, they are accepted and dropped), so no real person gets anything. About a dozen
+letters of the free daily quota are used. Prints only results; keys and codes are never printed.
+Environment: API (http://127.0.0.1:8000), PUB (publishable key), SERVICE (secret key), and /etc/klaf/mail.env.
+"""
+import base64, hashlib, hmac, json, os, sys, time, urllib.error, urllib.request, uuid
+
+API = os.environ['API'].rstrip('/')
+PUB, SERVICE = os.environ['PUB'], os.environ['SERVICE']
+M = dict(l.rstrip('\n').split('=', 1) for l in open('/etc/klaf/mail.env') if '=' in l)
+TOKEN, HOOK = M['KLAF_MAIL_TOKEN'], M['KLAF_MAIL_HOOK_SECRET']
+FN = f'{API}/functions/v1/klaf-mail'
+RUN = uuid.uuid4().hex[:8]
+fails = 0
+
+
+def check(ok, what, detail=''):
+    global fails
+    print(f"  {'✓' if ok else '✗'} {what}" + (f' ({detail})' if detail and not ok else ''))
+    if not ok:
+        fails += 1
+
+
+def call(method, url, body=None, headers=None, raw=False):
+    data = None if body is None else (body if isinstance(body, bytes) else json.dumps(body).encode())
+    h = {'Content-Type': 'application/json', **(headers or {})}
+    r = urllib.request.Request(url, data=data, method=method, headers=h)
+    try:
+        with urllib.request.urlopen(r, timeout=40) as resp:
+            b = resp.read()
+            return resp.status, (b if raw else json.loads(b or b'null')), resp.headers
+    except urllib.error.HTTPError as e:
+        b = e.read()
+        try:
+            return e.code, (b if raw else json.loads(b or b'null')), e.headers
+        except Exception:
+            return e.code, b.decode(errors='replace')[:200], e.headers
+
+
+def sign(body: bytes, ts=None):
+    wid, ts = f'msg_{uuid.uuid4().hex}', int(ts or time.time())
+    key = base64.b64decode(HOOK.split('whsec_', 1)[1])
+    sig = base64.b64encode(hmac.new(key, f'{wid}.{ts}.'.encode() + body, hashlib.sha256).digest()).decode()
+    return {'webhook-id': wid, 'webhook-timestamp': str(ts), 'webhook-signature': f'v1,{sig}'}
+
+
+def hook(action, user, data=None, ts=None):
+    body = json.dumps({'user': user, 'email_data': {'email_action_type': action, 'redirect_to': 'https://klaf.site/',
+                                                     'site_url': 'https://api.klaf.site/auth/v1', **(data or {})}}).encode()
+    return call('POST', f'{FN}/hook', body, sign(body, ts))
+
+
+def addr(tag):
+    return f'delivered+klaf-{RUN}-{tag}@resend.dev'
+
+
+tok = {'Authorization': f'Bearer {TOKEN}'}
+print('== Mail API: защита')
+c, b, h = call('GET', f'{FN}/logo.png', raw=True)
+check(c == 200 and h.get('content-type', '').startswith('image/png') and b[:4] == b'\x89PNG', 'логотип для писем отдаётся', str(c))
+c, _, _ = call('POST', f'{FN}/send', {'template': 'notice', 'to': addr('x'), 'data': {'title': 't', 'text': 't'}}, {'Authorization': 'Bearer wrong'})
+check(c == 403, 'без ключа приложение не может слать письма', str(c))
+body = b'{"user":{},"email_data":{"email_action_type":"signup"}}'
+c, _, _ = call('POST', f'{FN}/hook', body, {'webhook-id': 'msg_x', 'webhook-timestamp': str(int(time.time())), 'webhook-signature': 'v1,AAAA'})
+check(c == 401, 'хук с чужой подписью отклонён', str(c))
+c, _, _ = hook('signup', {'id': str(uuid.uuid4()), 'email': addr('old')}, {'token': '123456', 'token_hash': 'h'}, ts=time.time() - 900)
+check(c == 401, 'хук со старой подписью (15 мин) отклонён', str(c))
+c, _, _ = call('POST', f'{FN}/send', {'template': 'notice', 'to': 'not-an-address', 'data': {'title': 't', 'text': 't'}}, tok)
+check(c == 400, 'неверный адрес отклонён', str(c))
+c, _, _ = call('POST', f'{FN}/send', {'template': 'news', 'to': addr('news'), 'data': {'title': 't', 'text': 't'}}, tok)
+check(c == 400, 'новость без ссылки отписки отклонена', str(c))
+c, _, _ = call('POST', f'{FN}/send', {'template': 'raw-html', 'to': addr('x'), 'data': {}}, tok)
+check(c == 400, 'неизвестный шаблон отклонён', str(c))
+
+print('== Mail API: письма (на тестовые адреса Resend)')
+c, j, _ = call('POST', f'{FN}/send', {'template': 'notice', 'to': addr('notice'), 'lang': 'ru',
+                                       'data': {'title': 'Проверка Klaf Mail', 'text': 'Тестовое письмо.\n\n<script>не выполнится</script>',
+                                                'link': 'https://evil.example/', 'button': 'Открыть'}}, tok)
+check(c == 200 and j.get('ok') and j.get('id'), 'уведомление (noreply@) принято Resend', f'{c} {j}')
+c, j, _ = call('POST', f'{FN}/send', {'template': 'receipt', 'to': addr('receipt'), 'lang': 'en',
+                                       'data': {'item': 'Klaf Plus', 'amount': '$0.00', 'date': '2026-12-07', 'id': 'TEST-1'}}, tok)
+check(c == 200 and j.get('ok'), 'чек (billing@) принят Resend', f'{c} {j}')
+c, j, _ = call('POST', f'{FN}/code/send', {'purpose': 'test', 'to': addr('code'), 'lang': 'he'}, tok)
+check(c == 200 and j.get('ok') and j.get('id'), 'одноразовый код отправлен (иврит, справа налево)', f'{c} {j}')
+cid = j.get('id') if isinstance(j, dict) else None
+if cid:
+    res = [call('POST', f'{FN}/code/verify', {'id': cid, 'code': '000000' if i % 2 else '999999'}, tok)[1].get('reason') for i in range(6)]
+    check(res[0] in ('wrong',) and res[4] == 'locked' and res[5] == 'locked', 'неверный код: 5 попыток, потом код заблокирован', ','.join(map(str, res)))
+c, j, _ = call('POST', f'{FN}/code/verify', {'id': str(uuid.uuid4()), 'code': '123456'}, tok)
+check(j.get('ok') is False and j.get('reason') == 'missing', 'чужой номер кода не проходит', str(j))
+
+uid = str(uuid.uuid4())
+c, _, _ = hook('signup', {'id': uid, 'email': addr('signup'), 'user_metadata': {'name': 'Тест', 'lang': 'ru'}}, {'token': '123456', 'token_hash': 'pkce_test'})
+check(c == 200, 'хук: подтверждение регистрации (auth@, русский)', str(c))
+c, _, _ = hook('recovery', {'id': uid, 'email': addr('recovery'), 'user_metadata': {'lang': 'ar'}}, {'token': '654321', 'token_hash': 'h2'})
+check(c == 200, 'хук: сброс пароля (security@, арабский)', str(c))
+c, _, _ = hook('email_change', {'id': uid, 'email': addr('cur'), 'new_email': addr('new')},
+               {'token': '111111', 'token_hash': 'hn', 'token_new': '222222', 'token_hash_new': 'hc'})
+check(c == 200, 'хук: смена почты — два письма (старый и новый адрес)', str(c))
+c, _, _ = hook('password_changed_notification', {'id': uid, 'email': addr('pw')})
+check(c == 200, 'хук: уведомление «пароль изменён» (security@)', str(c))
+c, _, _ = hook('some_future_notification', {'id': uid, 'email': addr('future')})
+check(c == 200, 'хук: неизвестный тип не ломает вход (письма нет)', str(c))
+
+print('== Mail API: лимиты')
+to = addr('limit')
+codes = [call('POST', f'{FN}/send', {'template': 'notice', 'to': to, 'data': {'title': 'Limit', 'text': str(i)}}, tok)[0] for i in range(6)]
+check(codes[:5] == [200] * 5 and codes[5] == 429, 'шестое письмо одному адресу за час отклонено (429)', ','.join(map(str, codes)))
+c, j, _ = call('GET', f'{FN}/usage', None, tok)
+check(c == 200 and isinstance(j, dict) and j.get('day_limit') == 100 and j.get('month_limit') == 3000,
+      f"учёт квоты Resend: сегодня {j.get('day') if isinstance(j, dict) else '?'} из 100, за месяц {j.get('month') if isinstance(j, dict) else '?'} из 3000", str(j)[:160])
+
+print('== Вход Klaf ID → письмо (настоящий путь через сервер входа)')
+adm = {'apikey': SERVICE, 'Authorization': f'Bearer {SERVICE}'}
+c, u, _ = call('POST', f'{API}/auth/v1/admin/users', {'email': addr('gotrue'), 'password': uuid.uuid4().hex + 'Aa1!', 'email_confirm': True,
+                                                       'user_metadata': {'lang': 'en'}}, adm)
+if c in (200, 201) and isinstance(u, dict) and u.get('id'):
+    try:
+        c, j, _ = call('POST', f'{API}/auth/v1/recover', {'email': addr('gotrue')}, {'apikey': PUB})
+        check(c == 200, 'сброс пароля: сервер входа вызвал Klaf Mail API и письмо ушло', f'{c} {str(j)[:160]}')
+    finally:
+        call('DELETE', f"{API}/auth/v1/admin/users/{u['id']}", None, adm)
+        print('  временный пользователь удалён')
+else:
+    check(False, 'временный пользователь для проверки входа', f'{c} {str(u)[:120]}')
+
+print(f'\n— проверок с ошибкой: {fails}')
+sys.exit(1 if fails else 0)
+KLAF_E940EDFF03A9
+# --- census.sql (sha256 6245f30ea5f276010e8a0d0fe5318f327d3f2c21bfa7601126caf34bd63bf931)
 install -m 0644 -o root -g root /dev/null /usr/local/lib/klaf-agent/census.sql
-cat > /usr/local/lib/klaf-agent/census.sql <<'KLAF_98DD962230F1'
+cat > /usr/local/lib/klaf-agent/census.sql <<'KLAF_6245F30EA5F2'
 -- Klaf: a fingerprint of the database, the same on Supabase Cloud and on the new server, for comparing them.
 -- Output: kind <tab> name <tab> value. Only counts and md5 sums: no user data, no secrets leave the database.
 -- Rows are hashed one by one and the hashes sorted, so the physical order of rows does not matter.
@@ -1299,6 +1597,8 @@ set datestyle = 'ISO, YMD';
 set extra_float_digits = 1;
 set intervalstyle = 'postgres';
 set bytea_output = 'hex';
+-- the same search_path on both sides: otherwise auth.uid() in a policy prints as uid() where auth is on the path
+set search_path to "$user", public, extensions;
 
 create temp table _census(kind text, name text, value text);
 
@@ -1314,8 +1614,14 @@ begin
       and not (n.nspname = 'storage' and c.relname in ('migrations', 's3_multipart_uploads', 's3_multipart_uploads_parts'))
     order by 1
   loop
-    execute format('select count(*), coalesce(md5(string_agg(md5(x::text), '''' order by md5(x::text))), ''-'') from %I.%I x', r.s, r.t)
-      into n, h;
+    if r.s = 'storage' and r.t = 'objects' then
+      -- re-uploaded files get a new id, version, eTag and upload time: compare what the user sees (contents: by SHA-256 in files)
+      select count(*), coalesce(md5(string_agg(md5(x::text), '' order by md5(x::text))), '-') into n, h
+        from (select bucket_id, name, owner_id, created_at, metadata->>'size' sz, metadata->>'mimetype' mt from storage.objects) x;
+    else
+      execute format('select count(*), coalesce(md5(string_agg(md5(x::text), '''' order by md5(x::text))), ''-'') from %I.%I x', r.s, r.t)
+        into n, h;
+    end if;
     insert into _census values ('rows', r.s || '.' || r.t, n || ' ' || left(h, 12));
   end loop;
 end $$;
@@ -1344,8 +1650,68 @@ union all select 'realtime', 'publication', string_agg(schemaname || '.' || tabl
 union all select 'extensions', extname, extversion from pg_extension where extname not in ('plpgsql')
 union all select 'size', 'database', pg_size_pretty(pg_database_size(current_database()));
 
+-- access rights of anon / authenticated / service_role / PUBLIC (the restore must leave them exactly as in the cloud)
+insert into _census
+select 'acl', s || ' ' || k, count(*)::text || ' ' || left(md5(string_agg(line, '|' order by line collate "C")), 12) from (
+  select n.nspname s, case when c.relkind = 'S' then 'sequences' else 'tables' end k,
+    c.relname || '=' || coalesce((select string_agg(case when a.grantee = 0 then 'public' else pg_get_userbyid(a.grantee) end || ':' || a.privilege_type || case when a.is_grantable then '*' else '' end, ','
+        order by case when a.grantee = 0 then 'public' else pg_get_userbyid(a.grantee) end collate "C", a.privilege_type collate "C")
+      from aclexplode(coalesce(c.relacl, acldefault(case when c.relkind = 'S' then 's' else 'r' end::"char", c.relowner))) a
+      where a.grantee = 0 or pg_get_userbyid(a.grantee) in ('anon', 'authenticated', 'service_role')), '') line
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname in ('public', 'klaf_mail') and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+  union all
+  select n.nspname, 'columns', c.relname || '.' || t.attname || '=' || (select string_agg(case when a.grantee = 0 then 'public' else pg_get_userbyid(a.grantee) end || ':' || a.privilege_type, ','
+        order by case when a.grantee = 0 then 'public' else pg_get_userbyid(a.grantee) end collate "C", a.privilege_type collate "C") from aclexplode(t.attacl) a)
+  from pg_attribute t join pg_class c on c.oid = t.attrelid join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname in ('public', 'klaf_mail') and t.attacl is not null and t.attnum > 0 and not t.attisdropped
+  union all
+  select n.nspname, 'functions', p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')=' || concat_ws(',',
+      case when has_function_privilege('anon', p.oid, 'execute') then 'anon' end,
+      case when has_function_privilege('authenticated', p.oid, 'execute') then 'authenticated' end,
+      case when has_function_privilege('service_role', p.oid, 'execute') then 'service_role' end)
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'klaf_mail')
+) x group by s, k;
+
 select kind, name, value from _census order by kind, name;
-KLAF_98DD962230F1
+KLAF_6245F30EA5F2
+# --- acl.sql (sha256 d8b1952ff7612b3910cae5aec98d08101d8ef74b196f2c1a1a1f9130e2e04ec1)
+install -m 0644 -o root -g root /dev/null /usr/local/lib/klaf-agent/acl.sql
+cat > /usr/local/lib/klaf-agent/acl.sql <<'KLAF_D8B1952FF761'
+-- Klaf: the cloud's access rights for anon / authenticated / service_role / PUBLIC, as statements that set them exactly.
+-- Why: the restore creates every object while the new database's default privileges are in force, so without this
+-- anon and authenticated get rights the cloud had taken away (service-only functions, column-level grants).
+-- Only objects owned by postgres, outside extensions, in the app's schemas. Output: one statement per line.
+with obj as (
+  select c.oid, n.nspname s, c.relname nm, c.relkind k, coalesce(c.relacl, acldefault(case when c.relkind = 'S' then 's' else 'r' end::"char", c.relowner)) acl,
+         case when c.relkind = 'S' then 'sequence' else 'table' end what,
+         format('%I.%I', n.nspname, c.relname) ident
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname in ('public', 'klaf_mail') and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S') and c.relowner = 'postgres'::regrole
+    and not exists (select 1 from pg_depend d where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.deptype = 'e')
+), fn as (
+  select p.oid, coalesce(p.proacl, acldefault('f', p.proowner)) acl,
+         format('%I.%I(%s)', n.nspname, p.proname, pg_get_function_identity_arguments(p.oid)) ident
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname in ('public', 'klaf_mail') and p.proowner = 'postgres'::regrole
+    and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+), who as (select 0::oid id, 'public' nm union all select oid, quote_ident(rolname) from pg_roles where rolname in ('anon', 'authenticated', 'service_role'))
+select line from (
+  select 1 o, ident, format('revoke all on %s %s from anon, authenticated, service_role, public;', what, ident) line from obj
+  union all
+  select 2, o.ident, format('grant %s on %s %s to %s%s;', a.privilege_type, o.what, o.ident, w.nm, case when a.is_grantable then ' with grant option' else '' end)
+    from obj o, aclexplode(o.acl) a join who w on w.id = a.grantee
+  union all
+  select 3, o.ident || '.' || t.attname, format('grant %s (%I) on table %s to %s%s;', a.privilege_type, t.attname, o.ident, w.nm, case when a.is_grantable then ' with grant option' else '' end)
+    from obj o join pg_attribute t on t.attrelid = o.oid and t.attnum > 0 and not t.attisdropped and t.attacl is not null, aclexplode(t.attacl) a join who w on w.id = a.grantee
+  union all
+  select 4, ident, format('revoke all on routine %s from anon, authenticated, service_role, public;', ident) from fn
+  union all
+  select 5, f.ident, format('grant %s on routine %s to %s%s;', a.privilege_type, f.ident, w.nm, case when a.is_grantable then ' with grant option' else '' end)
+    from fn f, aclexplode(f.acl) a join who w on w.id = a.grantee
+) x order by o, ident collate "C", line collate "C";
+KLAF_D8B1952FF761
 # --- klaf-submit (sha256 2588efb478cf3a1c1dd51dad38879f6524737314964b2010b8997613037a9f7c)
 install -m 0755 -o root -g root /dev/null /usr/local/bin/klaf-submit
 cat > /usr/local/bin/klaf-submit <<'KLAF_2588EFB478CF'
@@ -1395,13 +1761,13 @@ while :; do
   sleep 2
 done
 KLAF_2588EFB478CF
-# --- klaf-secret (sha256 6b056ad253e5b4245616f8af95e6eb0f7375cea66d58c505b1ba973cf5225031)
+# --- klaf-secret (sha256 fe71df994446435e2e663d58821622aec812c35ab1fa8fac8596e015cb88ec23)
 install -m 0700 -o root -g root /dev/null /usr/local/sbin/klaf-secret
-cat > /usr/local/sbin/klaf-secret <<'KLAF_6B056AD253E5'
+cat > /usr/local/sbin/klaf-secret <<'KLAF_FE71DF994446'
 #!/bin/bash
 # klaf-secret: for the owner, in the Hetzner console (root). Keeps a secret in /etc/klaf/owner.env (root-only, 600).
 # The value is typed hidden; it never appears on the screen, in shell history, in GitHub or in the agent's logs.
-#   klaf-secret set NAME     (for example: klaf-secret set SMTP_PASS)
+#   klaf-secret set NAME     (for example: klaf-secret set RESEND_API_KEY)
 #   klaf-secret list         (names only)
 #   klaf-secret forget NAME
 set -euo pipefail
@@ -1409,7 +1775,7 @@ F=/etc/klaf/owner.env
 [ "$(id -u)" = 0 ] || { echo "Только root."; exit 1; }
 install -d -m 0700 /etc/klaf
 [ -f "$F" ] || install -m 0600 /dev/null "$F"
-NAMES='SMTP_PASS SMTP_USER SMTP_HOST GOOGLE_SECRET S3_ACCESS_KEY S3_SECRET_KEY CLOUD_DB_PASSWORD HACKERAI_KEY'
+NAMES='SMTP_PASS SMTP_USER SMTP_HOST GOOGLE_SECRET S3_ACCESS_KEY S3_SECRET_KEY CLOUD_DB_PASSWORD HACKERAI_KEY RESEND_API_KEY AIBOT_GOOGLE_KEY'
 case "${1:-}" in
   set)
     n="${2:-}"
@@ -1425,7 +1791,7 @@ case "${1:-}" in
     n="${2:-}"; grep -v "^$n=" "$F" > "$F.new" || true; chmod 600 "$F.new"; mv "$F.new" "$F"; echo "Удалено: $n" ;;
   *) sed -n '2,6p' "$0" ;;
 esac
-KLAF_6B056AD253E5
+KLAF_FE71DF994446
 # --- klaf-agent.service (sha256 8cdabc6971bd76a82b430fa6963dccc361a9f849443b7bc15a561538158a02b4)
 install -m 0644 -o root -g root /dev/null /etc/systemd/system/klaf-agent.service
 cat > /etc/systemd/system/klaf-agent.service <<'KLAF_8CDABC6971BD'
@@ -1453,9 +1819,9 @@ Unit=klaf-agent.service
 [Install]
 WantedBy=multi-user.target
 KLAF_ED4D7F94A7FF
-# --- klaf-runner.service (sha256 44ec89a4997abfc7805080d84ef0de6ffe0d4c7d0b5026474acd8c074e51f6ca)
+# --- klaf-runner.service (sha256 50c1f0c13acccbba15e801390cdaf072ed15e99c336184cafbd3f094065b920a)
 install -m 0644 -o root -g root /dev/null /etc/systemd/system/klaf-runner.service
-cat > /etc/systemd/system/klaf-runner.service <<'KLAF_44EC89A4997A'
+cat > /etc/systemd/system/klaf-runner.service <<'KLAF_50C1F0C13ACC'
 [Unit]
 Description=Klaf: GitHub runner for Adam1289/klaf-ops (user klafci: no sudo, no Docker, no secrets)
 After=network-online.target
@@ -1468,7 +1834,8 @@ WorkingDirectory=/home/klafci/runner
 ExecStart=/home/klafci/runner/run.sh
 Restart=always
 RestartSec=10
-KillMode=process
+# mixed: a restart must not leave the old listener running with a /tmp that no longer exists
+KillMode=mixed
 TimeoutStopSec=5min
 UMask=0027
 # the runner may write only its own folder and the agent's inbox; everything of Klaf is out of its sight
@@ -1496,11 +1863,12 @@ SystemCallArchitectures=native
 
 [Install]
 WantedBy=multi-user.target
-KLAF_44EC89A4997A
+KLAF_50C1F0C13ACC
 systemctl daemon-reload
 systemctl enable --now klaf-agent.path >/dev/null 2>&1
 echo "  действия: status, stack-check, stack-install, stack-up, stack-stop, stack-logs, cloud-token, cloud-fetch,"
-echo "            backup-cloud, restore-test, files-restore, verify, smoke, backup-new-test"
+echo "            backup-cloud, restore-test, files-restore, verify, smoke, backup-new-test,
+            mail-test, go-live, go-back"
 
 say "6/7 GitHub runner (только для $REPO_URL)"
 R=/home/klafci/runner
