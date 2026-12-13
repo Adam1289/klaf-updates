@@ -1,6 +1,6 @@
 #!/bin/bash
 # =====================================================================================================================
-# Klaf · klaf-core-01 · boot.sh  (version 1)
+# Klaf · klaf-core-01 · boot.sh  (version 4)
 #
 # Запускает владелец, в консоли Hetzner, от root. Скачивается из конкретного коммита и сверяется по SHA-256:
 #   curl -fsSLo /root/klaf-boot.sh https://raw.githubusercontent.com/Adam1289/klaf-updates/<коммит>/server/boot.sh
@@ -8,7 +8,8 @@
 #
 # Что делает:
 #   1. обновления Ubuntu, автоматические обновления безопасности (без перезагрузок), swap 4 ГБ, лимиты журналов;
-#   2. стена ufw: внутрь только 80 и 443 (веб-сервер). SSH (22) закрыт: управление идёт без него;
+#   2. стена ufw: внутрь только 80 и 443 (веб-сервер) и для звонков UDP 3478 и UDP 49160–49200 (TURN-ретранслятор
+#      Klaf). SSH (22) закрыт: управление идёт без него;
 #   3. Docker Engine из официального репозитория Docker;
 #   4. пользователь klafci для GitHub-runner'а: без пароля, без sudo, не в группе docker, без доступа к /etc/klaf,
 #      /opt/klaf, /root и сокету Docker (systemd: ProtectSystem=strict, NoNewPrivileges, ProtectProc=invisible …);
@@ -53,12 +54,15 @@ echo 'vm.swappiness=10' > /etc/sysctl.d/90-klaf.conf && sysctl --system >/dev/nu
 mkdir -p /etc/systemd/journald.conf.d && printf '[Journal]\nSystemMaxUse=500M\n' > /etc/systemd/journald.conf.d/klaf.conf
 systemctl restart systemd-journald
 
-say "2/7 Стена ufw: внутрь только 80 и 443"
+say "2/7 Стена ufw: внутрь только 80 и 443, для звонков UDP 3478 и 49160–49200"
 ufw default deny incoming >/dev/null
 ufw default allow outgoing >/dev/null
 ufw allow 80/tcp >/dev/null
 ufw allow 443/tcp >/dev/null
 ufw allow 443/udp >/dev/null
+# звонки: STUN/TURN (coturn) и его порты ретрансляции; TURN через TLS идёт по 443 (имя turn.klaf.site)
+ufw allow 3478/udp comment 'Klaf calls: STUN/TURN' >/dev/null
+ufw allow 49160:49200/udp comment 'Klaf calls: TURN relay' >/dev/null
 ufw --force enable >/dev/null
 ufw status | sed 's/^/  /'
 
@@ -93,9 +97,9 @@ echo "  $(id klafci)"
 
 say "5/7 klaf-agent"
 install -d -m 0755 /usr/local/lib/klaf-agent
-# --- agent.py (sha256 82fd76b0b1c0e9873d82600cdcd21d971ee93a4d638c3842ce6e50f3a8d29ae8)
+# --- agent.py (sha256 cc304b7a3e8655ba828f2121cdeb90c20d6ea45f6a022f7388e9434fda45e06c)
 install -m 0755 -o root -g root /dev/null /usr/local/lib/klaf-agent/agent.py
-cat > /usr/local/lib/klaf-agent/agent.py <<'KLAF_82FD76B0B1C0'
+cat > /usr/local/lib/klaf-agent/agent.py <<'KLAF_CC304B7A3E86'
 #!/usr/bin/env python3
 """
 klaf-agent: the only thing on klaf-core-01 that acts as root on behalf of GitHub.
@@ -121,7 +125,7 @@ import hashlib, json, os, re, shutil, subprocess, sys, tarfile, time
 BASE = '/var/lib/klaf-agent'
 INBOX, OUTBOX, WORK = f'{BASE}/inbox', f'{BASE}/outbox', f'{BASE}/work'
 ACTIONS_SH = '/usr/local/lib/klaf-agent/actions.sh'
-SECRET_FILES = ['/etc/klaf/cloud.env', '/etc/klaf/owner.env', '/etc/klaf/mail.env', '/opt/klaf/supabase/.env', '/opt/klaf/supabase/functions.env']
+SECRET_FILES = ['/etc/klaf/cloud.env', '/etc/klaf/owner.env', '/etc/klaf/mail.env', '/etc/klaf/turn.env', '/opt/klaf/supabase/.env', '/opt/klaf/supabase/functions.env']
 VERSION = '1'
 
 # name → (changes the server?, the word that must be typed in "confirm", or None)
@@ -202,8 +206,13 @@ class Redactor:
 
 
 ALLOWED_IMAGES = ('supabase/', 'postgrest/postgrest:', 'envoyproxy/envoy:', 'kong/kong:', 'kong:', 'caddy:',
-                  'ghcr.io/imgproxy/imgproxy:', 'darthsim/imgproxy:')
+                  'ghcr.io/imgproxy/imgproxy:', 'darthsim/imgproxy:', 'coturn/coturn:', 'nginx:')
 PUBLIC_PORTS = {('caddy', 80), ('caddy', 443)}
+# the host's own network only for these two (by name and image), and then with no published ports:
+#   turn: the call relay (coturn) needs the real address and the relay ports (a relay between two people
+#         through Docker's NAT loses the sender's address); edge: port 443 split by name (turn.klaf.site → coturn,
+#         everything else → Caddy with the visitor's address). ufw decides what is reachable from outside.
+HOST_NET = {'turn': 'coturn/coturn:', 'edge': 'nginx:'}
 STACK = '/opt/klaf/supabase'
 
 
@@ -223,6 +232,8 @@ def lint(cfg, stack=STACK):
                 bad.append(f'{name}: {k}')
         for k in ('network_mode', 'pid', 'ipc', 'userns_mode', 'uts', 'cgroup'):
             v = str(s.get(k) or '')
+            if k == 'network_mode' and v == 'host' and name in HOST_NET and img.startswith(HOST_NET[name]) and not s.get('ports'):
+                continue
             if v == 'host' or v.startswith('container:') or v.startswith('service:'):
                 bad.append(f'{name}: {k}={v}')
         for opt in s.get('security_opt') or []:
@@ -403,10 +414,10 @@ if __name__ == '__main__':
             sys.stdout.write(r(line))
     else:
         sys.exit(__doc__)
-KLAF_82FD76B0B1C0
-# --- actions.sh (sha256 281c88baac24b2b709a31fa6c65cd055706ada450027daf85b5426afe2e60731)
+KLAF_CC304B7A3E86
+# --- actions.sh (sha256 64e93b07c004fc952f634f9b0218c59a5c66abf10cac45905416db46d2fadf71)
 install -m 0755 -o root -g root /dev/null /usr/local/lib/klaf-agent/actions.sh
-cat > /usr/local/lib/klaf-agent/actions.sh <<'KLAF_281C88BAAC24'
+cat > /usr/local/lib/klaf-agent/actions.sh <<'KLAF_64E93B07C004'
 #!/bin/bash
 # klaf-agent actions (root). Installed by boot.sh into /usr/local/lib/klaf-agent; never taken from the repository.
 # From the repository only data is used ($KLAF_BUNDLE = its server/ folder): settings.env (fixed keys, checked
@@ -451,6 +462,7 @@ declare -A RULE=(
   [SMTP_ADMIN_EMAIL]='^[A-Za-z0-9._+-]+@[a-z0-9.-]+$'
   [SMTP_SENDER_NAME]='^[A-Za-z0-9 ._-]{1,40}$'
   [GOOGLE_CLIENT_ID]='^[A-Za-z0-9._-]{0,120}$'
+  [TURN_DOMAIN]='^[a-z0-9-]+(\.[a-z0-9-]+)+$'
 )
 load_settings() {
   local f="$B/stack/settings.env" line k v
@@ -524,10 +536,34 @@ open_mounts() { # files the containers read must be readable by their own users 
     \( -type d -exec chmod 0755 {} + \) -o \( -type f -exec chmod go+r {} + \)
   chmod 600 "$DIR/.env" "$DIR/functions.env" 2>/dev/null || true
 }
-copy_klaf_files() { # overlay, Caddyfile, functions from the bundle (data only)
+caddy_check() { # Caddy reads its Caddyfile as soon as it changes (--watch): a new one must be valid before it is put there
+  local t; t="$(mktemp -d)"
+  install -m 0644 "$B/stack/Caddyfile" "$t/Caddyfile"
+  if docker image inspect caddy:2 >/dev/null 2>&1; then
+    if ! docker run --rm --network none -e PROXY_DOMAIN="${S_PROXY_DOMAIN:-localhost}" -v "$t:/etc/caddy:ro" caddy:2 \
+         caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >"$t/out" 2>&1; then
+      { grep -iE 'error|invalid' "$t/out" | tail -n 3 | sed 's/^/  /'; echo "ОШИБКА: новый Caddyfile не прошёл проверку — оставляю прежний"; } >&2
+      rm -rf "$t"; exit 1
+    fi
+    echo "  Caddyfile проверен"
+  fi
+  rm -rf "$t"
+}
+copy_klaf_files() { # overlay, Caddyfile, functions, the edge's and the call relay's config from the bundle (data only)
   install -m 0644 "$B/stack/override.yml" "$DIR/docker-compose.klaf.yml"
   install -d -m 0755 "$DIR/volumes/proxy/caddy-klaf"
+  caddy_check
   install -m 0644 "$B/stack/Caddyfile" "$DIR/volumes/proxy/caddy-klaf/Caddyfile"
+  # port 443 split by name (edge, nginx) and the call relay (turn, coturn): plain config files, no secrets
+  local d
+  for d in edge turn; do
+    [ -d "$B/stack/$d" ] || continue
+    install -d -m 0755 "$DIR/volumes/$d"
+    find "$DIR/volumes/$d" -maxdepth 1 -type f -delete
+    for f in "$B/stack/$d"/*; do
+      [ -f "$f" ] && [[ "$(basename "$f")" =~ ^[a-z0-9_.-]{1,40}$ ]] && install -m 0644 "$f" "$DIR/volumes/$d/$(basename "$f")"
+    done
+  done
   local f n
   for f in "$B"/functions/*/; do
     n="$(basename "$f")"
@@ -564,19 +600,36 @@ mail_secrets() { # generated once on this server, kept across restores (the hash
     chmod 600 "$f.new"; mv "$f.new" "$f"
   fi
 }
+turn_secrets() { # the call relay's shared secret (TURN REST API): made once on this server, never leaves it except to km-turn and coturn
+  local f="$ETC/turn.env"
+  install -d -m 0700 "$ETC"
+  if [ ! -s "$f" ]; then
+    umask 077
+    printf 'TURN_SECRET=%s\n' "$(openssl rand -hex 32)" > "$f.new"
+    chmod 600 "$f.new"; mv "$f.new" "$f"
+  fi
+}
+turn_secret() { grep -E '^TURN_SECRET=' "$ETC/turn.env" 2>/dev/null | cut -d= -f2- || true; }
+public_ip() { # the address the server has on its own network card (Hetzner: the public one)
+  ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n1
+}
 mail_key() { grep -E '^RESEND_API_KEY=' "$ETC/owner.env" 2>/dev/null | cut -d= -f2- || true; }
 
 write_functions_env() { # secrets of the edge functions: the cloud's own + the owner's keys + the Mail API (root-only, 600)
   mail_secrets
   umask 077
   { [ -s "$ETC/cloud.env" ] && grep -E '^FN_' "$ETC/cloud.env" | sed 's/^FN_//'
-    grep -E '^(HACKERAI_KEY|RESEND_API_KEY|AIBOT_GOOGLE_KEY|NANOGPT_KEY)=' "$ETC/owner.env" 2>/dev/null  # AIBOT_GOOGLE_KEY: /ai of @aitestbot; NANOGPT_KEY: klaf-moderate
+    grep -E '^(HACKERAI_KEY|RESEND_API_KEY|AIBOT_GOOGLE_KEY|NANOGPT_KEY|PIXABAY_KEY)=' "$ETC/owner.env" 2>/dev/null  # AIBOT_GOOGLE_KEY: /ai of @aitestbot; NANOGPT_KEY: klaf-moderate; PIXABAY_KEY: klaf-media
     cat "$ETC/mail.env"
     echo "MAIL_PROVIDER=resend"
     echo "MAIL_DOMAIN=klaf.site"
     echo "MAIL_OTP_MINUTES=60"
     echo "KLAF_PUBLIC_API=https://$S_PROXY_DOMAIN"
     echo "KLAF_SITE=$S_SITE_URL"
+    # calls: km-turn gives short-lived TURN passwords made with this secret (STUN only while there is none)
+    [ -n "$(turn_secret)" ] && echo "TURN_SECRET=$(turn_secret)"
+    echo "TURN_HOST=$S_PROXY_DOMAIN"
+    echo "TURN_TLS_HOST=${S_TURN_DOMAIN:-turn.klaf.site}"
   } | grep -v '^$' > "$DIR/functions.env.new" || true
   chmod 600 "$DIR/functions.env.new"; mv "$DIR/functions.env.new" "$DIR/functions.env"
   echo "  секреты функций: $(cut -d= -f1 "$DIR/functions.env" | tr '\n' ' ')"
@@ -592,6 +645,11 @@ apply_settings() {
   set_env SUPABASE_PUBLISHABLE_KEY "$S_PUBLISHABLE_KEY"
   set_env API_GW_HTTP_PORT 8000
   set_env KLAF_JWT_FUNCTIONS "$S_JWT_FUNCTIONS"
+  # the call relay (coturn, service turn): its secret, the address it relays on, its TLS name (port 443 via edge)
+  turn_secrets
+  set_env TURN_SECRET "$(turn_secret)"
+  set_env TURN_PUBLIC_IP "$(public_ip)"
+  set_env TURN_DOMAIN "${S_TURN_DOMAIN:-turn.klaf.site}"
   set_env STORAGE_TENANT_ID klaf
   set_env STUDIO_DEFAULT_ORGANIZATION Klaf
   set_env STUDIO_DEFAULT_PROJECT Klaf
@@ -731,11 +789,20 @@ act_stack_up() {
     echo "  $S_PROXY_DOMAIN ещё не указывает на этот сервер (${dns:-нет записи}, сервер ${ip:-?}): Caddy пока не запускаю"
     svc="$(compose config --services | grep -vx caddy | tr '\n' ' ')"
   fi
+  local tn="${S_TURN_DOMAIN:-turn.klaf.site}" tdns
+  tdns="$(getent ahostsv4 "$tn" | awk 'NR==1{print $1}' || true)"
+  if [ -n "$ip" ] && [ "$tdns" = "$ip" ]; then ok "$tn → $ip: звонки получат TURN через TLS на 443"
+  else echo "  $tn ещё не указывает на этот сервер (${tdns:-нет записи}): TURN работает по UDP 3478, TLS на 443 — когда появится запись"; fi
   say "Запуск"
   # shellcheck disable=SC2086
   compose up -d --remove-orphans $svc 2>&1 | grep -vE '^\s*$' | tail -n 30
   if wait_healthy 300; then ok "все службы работают"; else no "не все службы поднялись (stack-logs <служба>)"; fi
   compose ps --format '  {{.Service}}: {{.State}} {{.Health}}'
+  if [ -z "$svc" ]; then
+    local code
+    code="$(curl -s -o /dev/null -m 15 -w '%{http_code}' --resolve "$S_PROXY_DOMAIN:443:127.0.0.1" "https://$S_PROXY_DOMAIN/auth/v1/health" || echo 000)"
+    if [ "$code" != 000 ]; then ok "HTTPS через 443 отвечает ($code)"; else no "HTTPS через 443 не отвечает (stack-logs edge, stack-logs caddy)"; fi
+  fi
   [ "$FAILS" = 0 ]
 }
 
@@ -1165,7 +1232,7 @@ case "$ACTION" in
   go-back) act_go_back ;;
   *) die "нет действия $ACTION" ;;
 esac
-KLAF_281C88BAAC24
+KLAF_64E93B07C004
 # --- storage.py (sha256 b293ac1c4053606eaeee98bb743f13a77bc92e2239147d5e3d1b8691b1c8a34e)
 install -m 0755 -o root -g root /dev/null /usr/local/lib/klaf-agent/storage.py
 cat > /usr/local/lib/klaf-agent/storage.py <<'KLAF_B293AC1C4053'
@@ -1761,9 +1828,9 @@ while :; do
   sleep 2
 done
 KLAF_2588EFB478CF
-# --- klaf-secret (sha256 6f69a021ff7fc236c34caf3443b32ec993479f9f80adc8626b01cd9dce371033)
+# --- klaf-secret (sha256 d94ce221997f24061d8b1375cd5dff58cf7f6ff751fd417dc1f5409597af9ce5)
 install -m 0700 -o root -g root /dev/null /usr/local/sbin/klaf-secret
-cat > /usr/local/sbin/klaf-secret <<'KLAF_6F69A021FF7F'
+cat > /usr/local/sbin/klaf-secret <<'KLAF_D94CE221997F'
 #!/bin/bash
 # klaf-secret: for the owner, in the Hetzner console (root). Keeps a secret in /etc/klaf/owner.env (root-only, 600).
 # The value is typed hidden; it never appears on the screen, in shell history, in GitHub or in the agent's logs.
@@ -1775,7 +1842,7 @@ F=/etc/klaf/owner.env
 [ "$(id -u)" = 0 ] || { echo "Только root."; exit 1; }
 install -d -m 0700 /etc/klaf
 [ -f "$F" ] || install -m 0600 /dev/null "$F"
-NAMES='SMTP_PASS SMTP_USER SMTP_HOST GOOGLE_SECRET S3_ACCESS_KEY S3_SECRET_KEY CLOUD_DB_PASSWORD HACKERAI_KEY RESEND_API_KEY AIBOT_GOOGLE_KEY NANOGPT_KEY'
+NAMES='SMTP_PASS SMTP_USER SMTP_HOST GOOGLE_SECRET S3_ACCESS_KEY S3_SECRET_KEY CLOUD_DB_PASSWORD HACKERAI_KEY RESEND_API_KEY AIBOT_GOOGLE_KEY NANOGPT_KEY PIXABAY_KEY'
 case "${1:-}" in
   set)
     n="${2:-}"
@@ -1791,7 +1858,7 @@ case "${1:-}" in
     n="${2:-}"; grep -v "^$n=" "$F" > "$F.new" || true; chmod 600 "$F.new"; mv "$F.new" "$F"; echo "Удалено: $n" ;;
   *) sed -n '2,6p' "$0" ;;
 esac
-KLAF_6F69A021FF7F
+KLAF_D94CE221997F
 # --- klaf-agent.service (sha256 8cdabc6971bd76a82b430fa6963dccc361a9f849443b7bc15a561538158a02b4)
 install -m 0644 -o root -g root /dev/null /etc/systemd/system/klaf-agent.service
 cat > /etc/systemd/system/klaf-agent.service <<'KLAF_8CDABC6971BD'
@@ -1915,7 +1982,8 @@ su -s /bin/bash klafci -c 'test -r /etc/klaf/owner.env || test -r /opt/klaf/supa
 su -s /bin/bash klafci -c 'test -w /var/run/docker.sock' && bad "klafci может писать в сокет Docker" || ok "сокет Docker klafci недоступен"
 systemctl is-active --quiet klaf-agent.path && ok "klaf-agent ждёт запросов" || bad "klaf-agent.path не запущен"
 sleep 3; systemctl is-active --quiet klaf-runner.service && ok "runner работает" || bad "runner не запустился (journalctl -u klaf-runner)"
-ufw status | grep -qE '^22(/tcp)?\s+ALLOW' && bad "ufw пускает SSH" || ok "ufw: снаружи только 80 и 443"
+ufw status | grep -qE '^22(/tcp)?\s+ALLOW' && bad "ufw пускает SSH" || ok "ufw: снаружи только 80 и 443 (и UDP 3478, 49160–49200 для звонков)"
+ufw status | grep -qE '^3478/udp\s+ALLOW' && ok "ufw: звонки (UDP 3478) открыты" || bad "ufw: нет правила для звонков (UDP 3478)"
 echo
 if [ "$FAILED" = 0 ]; then
   echo "ГОТОВО. klaf-core-01 подключён к klaf-ops. Напиши Claude «готово» — он запустит status."
