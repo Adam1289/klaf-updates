@@ -1,6 +1,6 @@
 #!/bin/bash
 # =====================================================================================================================
-# Klaf · klaf-core-01 · boot.sh  (version 5)
+# Klaf · klaf-core-01 · boot.sh  (version 6)
 #
 # Запускает владелец, в консоли Hetzner, от root. Скачивается из конкретного коммита и сверяется по SHA-256:
 #   curl -fsSLo /root/klaf-boot.sh https://raw.githubusercontent.com/Adam1289/klaf-updates/<коммит>/server/boot.sh
@@ -415,9 +415,9 @@ if __name__ == '__main__':
     else:
         sys.exit(__doc__)
 KLAF_CC304B7A3E86
-# --- actions.sh (sha256 e57be22418f6293ea8ccbb4be1c954d1d746150e5b5be486a783cbe6eeb05f59)
+# --- actions.sh (sha256 be80dda2c281656e33666900369156dda18b63967318e4da1fa79c19361106e1)
 install -m 0755 -o root -g root /dev/null /usr/local/lib/klaf-agent/actions.sh
-cat > /usr/local/lib/klaf-agent/actions.sh <<'KLAF_E57BE22418F6'
+cat > /usr/local/lib/klaf-agent/actions.sh <<'KLAF_BE80DDA2C281'
 #!/bin/bash
 # klaf-agent actions (root). Installed by boot.sh into /usr/local/lib/klaf-agent; never taken from the repository.
 # From the repository only data is used ($KLAF_BUNDLE = its server/ folder): settings.env (fixed keys, checked
@@ -619,7 +619,7 @@ write_functions_env() { # secrets of the edge functions: the cloud's own + the o
   mail_secrets
   umask 077
   { [ -s "$ETC/cloud.env" ] && grep -E '^FN_' "$ETC/cloud.env" | sed 's/^FN_//'
-    grep -E '^(HACKERAI_KEY|RESEND_API_KEY|AIBOT_GOOGLE_KEY|NANOGPT_KEY|PIXABAY_KEY|TAVILY_KEY)=' "$ETC/owner.env" 2>/dev/null  # AIBOT_GOOGLE_KEY: /ai of @aitestbot; NANOGPT_KEY: klaf-moderate; PIXABAY_KEY: klaf-media; TAVILY_KEY: klaf-ai (search on the internet)
+    grep -E '^(HACKERAI_KEY|RESEND_API_KEY|AIBOT_GOOGLE_KEY|NANOGPT_KEY|PIXABAY_KEY|TAVILY_KEY|KLIPY_KEY|OPENVERSE_CLIENT_ID|OPENVERSE_CLIENT_SECRET)=' "$ETC/owner.env" 2>/dev/null  # AIBOT_GOOGLE_KEY: /ai of @aitestbot; NANOGPT_KEY: klaf-moderate; PIXABAY_KEY, KLIPY_KEY, OPENVERSE_*: klaf-media; TAVILY_KEY: klaf-ai (search on the internet)
     cat "$ETC/mail.env"
     echo "MAIL_PROVIDER=resend"
     echo "MAIL_DOMAIN=klaf.site"
@@ -1232,7 +1232,7 @@ case "$ACTION" in
   go-back) act_go_back ;;
   *) die "нет действия $ACTION" ;;
 esac
-KLAF_E57BE22418F6
+KLAF_BE80DDA2C281
 # --- storage.py (sha256 b293ac1c4053606eaeee98bb743f13a77bc92e2239147d5e3d1b8691b1c8a34e)
 install -m 0755 -o root -g root /dev/null /usr/local/lib/klaf-agent/storage.py
 cat > /usr/local/lib/klaf-agent/storage.py <<'KLAF_B293AC1C4053'
@@ -1828,9 +1828,9 @@ while :; do
   sleep 2
 done
 KLAF_2588EFB478CF
-# --- klaf-secret (sha256 2e94443f2d8a228b75775e5b8873f618a292024af760fde6d0b7cd074b69d6e2)
+# --- klaf-secret (sha256 18b442c5402b417dd10084bd0ea94bd9fd958fc2859b4e26df5a97b239340a45)
 install -m 0700 -o root -g root /dev/null /usr/local/sbin/klaf-secret
-cat > /usr/local/sbin/klaf-secret <<'KLAF_2E94443F2D8A'
+cat > /usr/local/sbin/klaf-secret <<'KLAF_18B442C5402B'
 #!/bin/bash
 # klaf-secret: for the owner, in the Hetzner console (root). Keeps a secret in /etc/klaf/owner.env (root-only, 600).
 # The value is typed hidden; it never appears on the screen, in shell history, in GitHub or in the agent's logs.
@@ -1842,7 +1842,7 @@ F=/etc/klaf/owner.env
 [ "$(id -u)" = 0 ] || { echo "Только root."; exit 1; }
 install -d -m 0700 /etc/klaf
 [ -f "$F" ] || install -m 0600 /dev/null "$F"
-NAMES='SMTP_PASS SMTP_USER SMTP_HOST GOOGLE_SECRET S3_ACCESS_KEY S3_SECRET_KEY CLOUD_DB_PASSWORD HACKERAI_KEY RESEND_API_KEY AIBOT_GOOGLE_KEY NANOGPT_KEY PIXABAY_KEY TAVILY_KEY'
+NAMES='SMTP_PASS SMTP_USER SMTP_HOST GOOGLE_SECRET S3_ACCESS_KEY S3_SECRET_KEY CLOUD_DB_PASSWORD HACKERAI_KEY RESEND_API_KEY AIBOT_GOOGLE_KEY NANOGPT_KEY PIXABAY_KEY TAVILY_KEY KLIPY_KEY OPENVERSE_CLIENT_ID OPENVERSE_CLIENT_SECRET'
 case "${1:-}" in
   set)
     n="${2:-}"
@@ -1858,7 +1858,7 @@ case "${1:-}" in
     n="${2:-}"; grep -v "^$n=" "$F" > "$F.new" || true; chmod 600 "$F.new"; mv "$F.new" "$F"; echo "Удалено: $n" ;;
   *) sed -n '2,6p' "$0" ;;
 esac
-KLAF_2E94443F2D8A
+KLAF_18B442C5402B
 # --- klaf-agent.service (sha256 8cdabc6971bd76a82b430fa6963dccc361a9f849443b7bc15a561538158a02b4)
 install -m 0644 -o root -g root /dev/null /etc/systemd/system/klaf-agent.service
 cat > /etc/systemd/system/klaf-agent.service <<'KLAF_8CDABC6971BD'
